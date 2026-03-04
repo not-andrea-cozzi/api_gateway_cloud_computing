@@ -1,0 +1,6 @@
+@Gateway_HostAddress = http://localhost:5126/
+
+GET {{Gateway_HostAddress}}/api/book/all/
+Accept: application/json
+
+###

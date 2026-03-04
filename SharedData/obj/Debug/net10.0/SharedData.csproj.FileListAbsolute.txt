@@ -1,0 +1,14 @@
+/home/andrea/Desktop/ApiGateway/SharedData/bin/Debug/net10.0/SharedData.deps.json
+/home/andrea/Desktop/ApiGateway/SharedData/bin/Debug/net10.0/SharedData.runtimeconfig.json
+/home/andrea/Desktop/ApiGateway/SharedData/bin/Debug/net10.0/SharedData.dll
+/home/andrea/Desktop/ApiGateway/SharedData/bin/Debug/net10.0/SharedData.pdb
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.csproj.AssemblyReference.cache
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.GeneratedMSBuildEditorConfig.editorconfig
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.AssemblyInfoInputs.cache
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.AssemblyInfo.cs
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.csproj.CoreCompileInputs.cache
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.dll
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/refint/SharedData.dll
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.pdb
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/SharedData.genruntimeconfig.cache
+/home/andrea/Desktop/ApiGateway/SharedData/obj/Debug/net10.0/ref/SharedData.dll

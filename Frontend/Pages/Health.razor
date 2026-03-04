@@ -1,0 +1,220 @@
+@page "/health"
+@using System.Net.Http.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Rendering
+@inject HttpClient Http
+@attribute [Authorize(Roles = "Admin")]
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col">
+            <h2>System Health</h2>
+            <p class="text-muted">Stato dei componenti del sistema</p>
+        </div>
+        <div class="col-auto d-flex align-items-center">
+            <button class="btn btn-outline-secondary" @onclick="LoadAll" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                }
+                else
+                {
+                    <i class="bi bi-arrow-clockwise me-1"></i>
+                }
+                Aggiorna
+            </button>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">API Gateway</span>
+                    @RenderBadge(gatewayHealth?.Status, isLoadingGateway, gatewayError != null)
+                </div>
+                <div class="card-body">
+                    @if (isLoadingGateway)
+                    {
+                        <div class="text-center py-3">
+                            <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
+                        </div>
+                    }
+                    else if (gatewayError != null)
+                    {
+                        <div class="alert alert-danger py-2 mb-0">@gatewayError</div>
+                    }
+                    else if (gatewayHealth != null)
+                    {
+                        @RenderHealthData(gatewayHealth)
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (isLoadingMs)
+        {
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold">Microservices</span>
+                        @RenderBadge(null, true, false)
+                    </div>
+                    <div class="card-body">
+                        <div class="text-center py-3">
+                            <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (msError != null)
+        {
+            <div class="col-md-6">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold">Microservices</span>
+                        @RenderBadge(null, false, true)
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-danger py-2 mb-0">@msError</div>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (msHealthList != null)
+        {
+            @foreach (var ms in msHealthList)
+            {
+                <div class="col-md-6">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold">@ms.Component</span>
+                            @RenderBadge(ms.Status, false, false)
+                        </div>
+                        <div class="card-body">
+                            @RenderHealthData(ms)
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    @if (lastRefresh.HasValue)
+    {
+        <p class="text-muted small mt-3">
+            Ultimo aggiornamento: @lastRefresh.Value.ToLocalTime().ToString("HH:mm:ss")
+        </p>
+    }
+</div>
+
+@code {
+    private HealthResponse? gatewayHealth;
+    private List<HealthResponse>? msHealthList;
+
+    private bool isLoading => isLoadingGateway || isLoadingMs;
+    private bool isLoadingGateway = false;
+    private bool isLoadingMs = false;
+
+    private string? gatewayError;
+    private string? msError;
+    private DateTime? lastRefresh;
+
+    public class HealthResponse
+    {
+        public string Status { get; set; } = string.Empty;
+        public string Component { get; set; } = string.Empty;
+        public DateTime Timestamp { get; set; }
+        public string? Message { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+    }
+
+    private async Task LoadAll()
+    {
+        await Task.WhenAll(LoadGateway(), LoadMicroservices());
+        lastRefresh = DateTime.UtcNow;
+    }
+
+    private async Task LoadGateway()
+    {
+        isLoadingGateway = true;
+        gatewayError = null;
+        try
+        {
+            gatewayHealth = await Http.GetFromJsonAsync<HealthResponse>("api/health/gateway");
+        }
+        catch (HttpRequestException ex) { gatewayError = $"Errore di connessione: {ex.Message}"; }
+        catch (Exception ex)            { gatewayError = $"Errore imprevisto: {ex.Message}"; }
+        finally                         { isLoadingGateway = false; }
+    }
+
+    private async Task LoadMicroservices()
+    {
+        isLoadingMs = true;
+        msError = null;
+        try
+        {
+            msHealthList = await Http.GetFromJsonAsync<List<HealthResponse>>("api/health/microservices");
+        }
+        catch (HttpRequestException ex) { msError = $"Errore di connessione: {ex.Message}"; }
+        catch (Exception ex)            { msError = $"Errore imprevisto: {ex.Message}"; }
+        finally                         { isLoadingMs = false; }
+    }
+
+    private RenderFragment RenderBadge(string? status, bool loading, bool hasError) => __builder =>
+    {
+        if (loading)
+        {
+            __builder.OpenElement(0, "span");
+            __builder.AddAttribute(1, "class", "badge bg-secondary");
+            __builder.AddContent(2, "Controllo...");
+            __builder.CloseElement();
+        }
+        else if (hasError)
+        {
+            __builder.OpenElement(0, "span");
+            __builder.AddAttribute(1, "class", "badge bg-warning text-dark");
+            __builder.AddContent(2, "Errore");
+            __builder.CloseElement();
+        }
+        else
+        {
+            var css = status?.ToLower() == "healthy" ? "badge bg-success"
+                    : status?.ToLower() == "unhealthy" ? "badge bg-danger"
+                    : "badge bg-secondary";
+            __builder.OpenElement(0, "span");
+            __builder.AddAttribute(1, "class", css);
+            __builder.AddContent(2, status ?? "Sconosciuto");
+            __builder.CloseElement();
+        }
+    };
+
+    private RenderFragment RenderHealthData(HealthResponse data) => __builder =>
+    {
+        __builder.OpenElement(0, "dl");
+        __builder.AddAttribute(1, "class", "row mb-0");
+
+        void AddRow(RenderTreeBuilder b, int seq, string label, string value, string? extraCss = null)
+        {
+            b.OpenElement(seq,   "dt"); b.AddAttribute(seq+1, "class", "col-5 text-muted fw-normal"); b.AddContent(seq+2, label); b.CloseElement();
+            b.OpenElement(seq+3, "dd"); if (extraCss != null) b.AddAttribute(seq+4, "class", extraCss); b.AddContent(seq+5, value); b.CloseElement();
+        }
+
+        var statusCss = data.Status?.ToLower() == "healthy"
+            ? "col-7 fw-semibold text-success"
+            : "col-7 fw-semibold text-danger";
+
+        AddRow(__builder, 10, "Componente", data.Component, "col-7");
+        AddRow(__builder, 20, "Stato",      data.Status ?? "-", statusCss);
+        if (!string.IsNullOrEmpty(data.Message))
+            AddRow(__builder, 30, "Messaggio", data.Message, "col-7");
+        AddRow(__builder, 40, "Timestamp", data.Timestamp.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"), "col-7");
+
+        __builder.CloseElement();
+    };
+}

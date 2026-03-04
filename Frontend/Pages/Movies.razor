@@ -1,0 +1,194 @@
+@page "/movies"
+@using System.Net.Http.Json
+@inject HttpClient Http
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h2>Tutti i Video</h2>
+                <p class="text-muted">Lista completa dei video caricati</p>
+            </div>
+            <button class="btn btn-outline-secondary" @onclick='() => Navigation.NavigateTo("/dashboard")'>
+                <i class="bi bi-arrow-left me-1"></i> Torna alla Dashboard
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra di ricerca e filtri -->
+    <div class="row mb-3">
+        <div class="col-md-6">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input class="form-control" placeholder="Cerca per titolo o regista..."
+                       value="@searchQuery"
+                       @oninput="e => { searchQuery = e.Value?.ToString() ?? string.Empty; ApplyFilters(); }" />
+                @if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    <button class="btn btn-outline-secondary" @onclick="ClearSearch">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="sortOrder" @bind:after="ApplyFilters">
+                <option value="newest">Anno più recente</option>
+                <option value="oldest">Anno più vecchio</option>
+                <option value="name_asc">Titolo A→Z</option>
+                <option value="name_desc">Titolo Z→A</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-center">
+            @if (filteredMovies != null)
+            {
+                <small class="text-muted">@filteredMovies.Count risultat@(filteredMovies.Count == 1 ? "o" : "i")</small>
+            }
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center my-5">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Caricamento...</span>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else if (filteredMovies == null || !filteredMovies.Any())
+    {
+        <div class="alert alert-info">Nessun video trovato.</div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            @foreach (var movie in filteredMovies)
+            {
+                <div class="col">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title">@movie.Title</h5>
+                            @if (!string.IsNullOrEmpty(movie.Director))
+                            {
+                                <p class="card-text small text-muted">
+                                    <i class="bi bi-camera-video me-1"></i>Regia: @movie.Director
+                                </p>
+                            }
+                            @if (!string.IsNullOrEmpty(movie.Genre))
+                            {
+                                <span class="badge bg-secondary">@movie.Genre</span>
+                            }
+                        </div>
+                        <div class="card-footer text-muted small d-flex justify-content-between">
+                            <span>
+                                @if (movie.ReleaseYear.HasValue)
+                                {
+                                    <span><i class="bi bi-calendar me-1"></i>@movie.ReleaseYear</span>
+                                }
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<MovieDto>? allMovies;
+    private List<MovieDto>? filteredMovies;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string searchQuery = string.Empty;
+    private string sortOrder = "newest";
+
+    public class ApiResponse<T>
+    {
+        public int StatusCode { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public List<T>? Data { get; set; }
+        public int DataLength { get; set; }
+        public string? DataType { get; set; }
+    }
+
+    public class MovieDto
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string? Director { get; set; }
+        public int? ReleaseYear { get; set; }
+        public string? Genre { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var response = await Http.GetFromJsonAsync<ApiResponse<MovieDto>>("api/movie/getall");
+            allMovies = response?.Data ?? new List<MovieDto>();
+            ApplyFilters();
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Errore di connessione: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Errore imprevisto: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ApplyFilters()
+    {
+        if (allMovies == null)
+        {
+            filteredMovies = null;
+            return;
+        }
+
+        var query = allMovies.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            var term = searchQuery.Trim().ToLower();
+            query = query.Where(m =>
+                m.Title.ToLower().Contains(term) ||
+                (m.Director?.ToLower().Contains(term) ?? false) ||
+                (m.Genre?.ToLower().Contains(term) ?? false));
+        }
+
+        query = sortOrder switch
+        {
+            "oldest"    => query.OrderBy(m => m.ReleaseYear ?? int.MinValue),
+            "name_asc"  => query.OrderBy(m => m.Title),
+            "name_desc" => query.OrderByDescending(m => m.Title),
+            _           => query.OrderByDescending(m => m.ReleaseYear ?? int.MinValue)
+        };
+
+        filteredMovies = query.ToList();
+    }
+
+    private void ClearSearch()
+    {
+        searchQuery = string.Empty;
+        ApplyFilters();
+    }
+}

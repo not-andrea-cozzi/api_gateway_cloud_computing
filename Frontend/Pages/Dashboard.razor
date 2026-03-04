@@ -1,0 +1,440 @@
+@page "/dashboard"
+@using System.Net.Http.Json
+@inject HttpClient Http
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h2>Dashboard</h2>
+                <p class="text-muted">Benvenuto nel tuo pannello di controllo</p>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-primary" @onclick='() => Navigation.NavigateTo("/books")'>
+                    <i class="bi bi-book me-1"></i> Tutti i Libri
+                </button>
+                <button class="btn btn-outline-warning" @onclick='() => Navigation.NavigateTo("/movies")'>
+                    <i class="bi bi-film me-1"></i> Tutti i Film
+                </button>
+                <button class="btn btn-success" @onclick="OpenBookModal">
+                    <i class="bi bi-plus-lg me-1"></i> Nuovo Libro
+                </button>
+                <button class="btn btn-warning" @onclick="OpenMovieModal">
+                    <i class="bi bi-plus-lg me-1"></i> Nuovo Film
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center my-5">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Caricamento...</span>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else
+    {
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">Ultimi Film</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (movies == null || !movies.Any())
+                        {
+                            <p class="text-muted">Nessun film disponibile</p>
+                        }
+                        else
+                        {
+                            <div class="list-group list-group-flush">
+                                @foreach (var movie in movies)
+                                {
+                                    <div class="list-group-item">
+                                        <h6 class="mb-1">@movie.MovieName</h6>
+                                        @if (!string.IsNullOrEmpty(movie.PublisherUserName))
+                                        {
+                                            <small class="text-muted">Pubblicato da: @movie.PublisherUserName</small>
+                                        }
+                                        @if (movie.Duration > 0)
+                                        {
+                                            <small class="text-muted"> - Durata: @movie.Duration min</small>
+                                        }
+                                        @if (movie.PublishDate.HasValue)
+                                        {
+                                            <small class="text-muted"> - Data: @movie.PublishDate.Value.ToShortDateString()</small>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0">Ultimi Libri</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (books == null || !books.Any())
+                        {
+                            <p class="text-muted">Nessun libro disponibile</p>
+                        }
+                        else
+                        {
+                            <div class="list-group list-group-flush">
+                                @foreach (var book in books)
+                                {
+                                    <div class="list-group-item">
+                                        <h6 class="mb-1">@book.BookName</h6>
+                                        @if (!string.IsNullOrEmpty(book.PublisherUserName))
+                                        {
+                                            <small class="text-muted">Pubblicato da: @book.PublisherUserName</small>
+                                        }
+                                        @if (book.PublishDate.HasValue)
+                                        {
+                                            <small class="text-muted"> - Data: @book.PublishDate.Value.ToShortDateString()</small>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Modale Nuovo Libro -->
+<div class="modal fade @(isBookModalOpen ? "show" : "")"
+     style="display: @(isBookModalOpen ? "block" : "none");"
+     tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Nuovo Libro</h5>
+                <button type="button" class="btn-close" @onclick="CloseBookModal"></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(bookModalErrorMessage))
+                {
+                    <div class="alert alert-danger py-2">@bookModalErrorMessage</div>
+                }
+                @if (bookCreateSuccess)
+                {
+                    <div class="alert alert-success py-2">Libro creato con successo!</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Nome <span class="text-danger">*</span></label>
+                    <input class="form-control" placeholder="Titolo del libro"
+                           @bind="newBook.Name" @bind:event="oninput" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Descrizione</label>
+                    <textarea class="form-control" rows="3" placeholder="Una breve descrizione..."
+                              @bind="newBook.Description" @bind:event="oninput"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" @onclick="CloseBookModal">Annulla</button>
+                <button class="btn btn-success" @onclick="SubmitBook" disabled="@isSavingBook">
+                    @if (isSavingBook)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Salva
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isBookModalOpen)
+{
+    <div class="modal-backdrop fade show"></div>
+}
+
+<!-- Modale Nuovo Film -->
+<div class="modal fade @(isMovieModalOpen ? "show" : "")"
+     style="display: @(isMovieModalOpen ? "block" : "none");"
+     tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Nuovo Film</h5>
+                <button type="button" class="btn-close" @onclick="CloseMovieModal"></button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(movieModalErrorMessage))
+                {
+                    <div class="alert alert-danger py-2">@movieModalErrorMessage</div>
+                }
+                @if (movieCreateSuccess)
+                {
+                    <div class="alert alert-success py-2">Film creato con successo!</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Nome <span class="text-danger">*</span></label>
+                    <input class="form-control" placeholder="Titolo del film"
+                           @bind="newMovie.Name" @bind:event="oninput" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Durata (minuti) <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control" placeholder="Es. 120"
+                           @bind="newMovie.Duration" @bind:event="oninput" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Descrizione</label>
+                    <textarea class="form-control" rows="3" placeholder="Una breve descrizione..."
+                              @bind="newMovie.Description" @bind:event="oninput"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" @onclick="CloseMovieModal">Annulla</button>
+                <button class="btn btn-warning" @onclick="SubmitMovie" disabled="@isSavingMovie">
+                    @if (isSavingMovie)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Salva
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isMovieModalOpen)
+{
+    <div class="modal-backdrop fade show"></div>
+}
+
+@code {
+    private List<MovieDto>? movies;
+    private List<BookDto>? books;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    // Book modal
+    private bool isBookModalOpen = false;
+    private bool isSavingBook = false;
+    private bool bookCreateSuccess = false;
+    private string? bookModalErrorMessage;
+    private IncomingBook newBook = new();
+
+    // Movie modal
+    private bool isMovieModalOpen = false;
+    private bool isSavingMovie = false;
+    private bool movieCreateSuccess = false;
+    private string? movieModalErrorMessage;
+    private IncomingMovie newMovie = new();
+
+    public class ApiResponse<T>
+    {
+        public int StatusCode { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public List<T>? Data { get; set; }
+        public int DataLength { get; set; }
+        public string? DataType { get; set; }
+    }
+
+    public class IncomingBook
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+
+    public class IncomingMovie
+    {
+        public string Name { get; set; } = string.Empty;
+        public int Duration { get; set; } = 0;
+        public string? Description { get; set; }
+    }
+
+    public class MovieDto
+    {
+        public int Id { get; set; }
+        public string MovieName { get; set; } = string.Empty;
+        public int Duration { get; set; }
+        public string? Description { get; set; }
+        public string? PublisherUserName { get; set; }
+        public DateTime? PublishDate { get; set; }
+    }
+
+    public class BookDto
+    {
+        public int Id { get; set; }
+        public string BookName { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? PublisherUserName { get; set; }
+        public DateTime? PublishDate { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var bookResponse = await Http.GetFromJsonAsync<ApiResponse<BookDto>>("api/book/user");
+            books = bookResponse?.Data;
+
+            var movieResponse = await Http.GetFromJsonAsync<ApiResponse<MovieDto>>("api/movie/user");
+            movies = movieResponse?.Data;
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Errore di connessione: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Errore imprevisto: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Book modal
+    private void OpenBookModal()
+    {
+        newBook = new IncomingBook();
+        bookModalErrorMessage = null;
+        bookCreateSuccess = false;
+        isBookModalOpen = true;
+    }
+
+    private void CloseBookModal() => isBookModalOpen = false;
+
+    private (bool IsValid, string? ErrorMessage) ValidateIncomingBook(IncomingBook? book)
+    {
+        if (book == null)
+            return (false, "Il corpo della richiesta non può essere vuoto.");
+        if (string.IsNullOrWhiteSpace(book.Name))
+            return (false, "Il nome del libro è obbligatorio.");
+        if (book.Name.Length > 200)
+            return (false, "Il nome del libro non può superare i 200 caratteri.");
+        if (book.Description?.Length > 1000)
+            return (false, "La descrizione non può superare i 1000 caratteri.");
+        return (true, null);
+    }
+
+    private async Task SubmitBook()
+    {
+        bookModalErrorMessage = null;
+        bookCreateSuccess = false;
+
+        var (isValid, validationError) = ValidateIncomingBook(newBook);
+        if (!isValid)
+        {
+            bookModalErrorMessage = validationError;
+            return;
+        }
+
+        isSavingBook = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/book/create", newBook);
+            if (response.IsSuccessStatusCode)
+            {
+                bookCreateSuccess = true;
+                await LoadData();
+                await Task.Delay(1200);
+                CloseBookModal();
+            }
+            else
+            {
+                bookModalErrorMessage = $"Errore dal server: {response.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            bookModalErrorMessage = $"Errore imprevisto: {ex.Message}";
+        }
+        finally
+        {
+            isSavingBook = false;
+        }
+    }
+
+    // Movie modal
+    private void OpenMovieModal()
+    {
+        newMovie = new IncomingMovie();
+        movieModalErrorMessage = null;
+        movieCreateSuccess = false;
+        isMovieModalOpen = true;
+    }
+
+    private void CloseMovieModal() => isMovieModalOpen = false;
+
+    private (bool IsValid, string? ErrorMessage) ValidateIncomingMovie(IncomingMovie? movie)
+    {
+        if (movie == null)
+            return (false, "Il corpo della richiesta non può essere vuoto.");
+        if (string.IsNullOrWhiteSpace(movie.Name))
+            return (false, "Il nome del film è obbligatorio.");
+        if (movie.Name.Length > 200)
+            return (false, "Il nome del film non può superare i 200 caratteri.");
+        if (movie.Duration <= 0)
+            return (false, "La durata deve essere maggiore di zero.");
+        if (movie.Description?.Length > 1000)
+            return (false, "La descrizione non può superare i 1000 caratteri.");
+        return (true, null);
+    }
+
+    private async Task SubmitMovie()
+    {
+        movieModalErrorMessage = null;
+        movieCreateSuccess = false;
+
+        var (isValid, validationError) = ValidateIncomingMovie(newMovie);
+        if (!isValid)
+        {
+            movieModalErrorMessage = validationError;
+            return;
+        }
+
+        isSavingMovie = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/movie/create", newMovie);
+            if (response.IsSuccessStatusCode)
+            {
+                movieCreateSuccess = true;
+                await LoadData();
+                await Task.Delay(1200);
+                CloseMovieModal();
+            }
+            else
+            {
+                movieModalErrorMessage = $"Errore dal server: {response.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            movieModalErrorMessage = $"Errore imprevisto: {ex.Message}";
+        }
+        finally
+        {
+            isSavingMovie = false;
+        }
+    }
+}

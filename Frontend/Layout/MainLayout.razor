@@ -1,0 +1,52 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<div class="page">
+    <main>
+        <div class="top-row px-4">
+            <div class="d-grid gap-3 d-sm-flex justify-content-sm-center">
+                @if (isAuthenticated)
+                {
+                    <button class="btn btn-outline-danger btn-lg px-4" @onclick="Logout">
+                        Logout
+                    </button>
+                }
+                else
+                {
+                    <NavLink href="login" class="btn btn-primary btn-lg px-4 gap-3">
+                        Accedi
+                    </NavLink>
+                    <NavLink href="signup" class="btn btn-outline-secondary btn-lg px-4">
+                        Registrati
+                    </NavLink>
+                }
+            </div>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+@code {
+    private bool isAuthenticated = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "authToken");
+            isAuthenticated = !string.IsNullOrEmpty(token);
+            StateHasChanged();
+        }
+    }
+
+    private async Task Logout()
+    {
+        await JS.InvokeVoidAsync("localStorage.removeItem", "authToken");
+        isAuthenticated = false;
+        Navigation.NavigateTo("/login");
+    }
+}

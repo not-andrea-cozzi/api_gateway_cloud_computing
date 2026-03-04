@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Gateway/Gateway.csproj" />
+  <Project Path="SharedData/SharedData.csproj" />
+  <Project Path="BooksMS/BooksMS.csproj" />
+  <Project Path="Frontend/Frontend.csproj" />
+  <Project Path="MovieMS/MovieMS.csproj" />
+</Solution>

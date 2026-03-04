@@ -1,0 +1,6 @@
+@BooksMS_HostAddress = http://localhost:5195
+
+GET {{BooksMS_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,194 @@
+@page "/books"
+@using System.Net.Http.Json
+@inject HttpClient Http
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h2>Tutti i Libri</h2>
+                <p class="text-muted">Lista completa dei libri caricati</p>
+            </div>
+            <button class="btn btn-outline-secondary" @onclick='() => Navigation.NavigateTo("/dashboard")'>
+                <i class="bi bi-arrow-left me-1"></i> Torna alla Dashboard
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra di ricerca e filtri -->
+    <div class="row mb-3">
+        <div class="col-md-6">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input class="form-control" placeholder="Cerca per titolo o autore..."
+                       value="@searchQuery"
+                       @oninput="e => { searchQuery = e.Value?.ToString() ?? string.Empty; ApplyFilters(); }" />
+                @if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    <button class="btn btn-outline-secondary" @onclick="ClearSearch">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" @bind="sortOrder" @bind:after="ApplyFilters">
+                <option value="newest">Più recenti</option>
+                <option value="oldest">Più vecchi</option>
+                <option value="name_asc">Nome A→Z</option>
+                <option value="name_desc">Nome Z→A</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-center">
+            @if (filteredBooks != null)
+            {
+                <small class="text-muted">@filteredBooks.Count risultat@(filteredBooks.Count == 1 ? "o" : "i")</small>
+            }
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center my-5">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Caricamento...</span>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else if (filteredBooks == null || !filteredBooks.Any())
+    {
+        <div class="alert alert-info">Nessun libro trovato.</div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            @foreach (var book in filteredBooks)
+            {
+                <div class="col">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title">@book.BookName</h5>
+                            @if (!string.IsNullOrEmpty(book.Description))
+                            {
+                                <p class="card-text text-muted small">@book.Description</p>
+                            }
+                        </div>
+                        <div class="card-footer text-muted small d-flex justify-content-between">
+                            <span>
+                                @if (!string.IsNullOrEmpty(book.PublisherUserName))
+                                {
+                                    <span><i class="bi bi-person me-1"></i>@book.PublisherUserName</span>
+                                }
+                            </span>
+                            <span>
+                                @if (book.PublishDate.HasValue)
+                                {
+                                    <span><i class="bi bi-calendar me-1"></i>@book.PublishDate.Value.ToShortDateString()</span>
+                                }
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<BookDto>? allBooks;
+    private List<BookDto>? filteredBooks;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private string searchQuery = string.Empty;
+    private string sortOrder = "newest";
+
+    public class ApiResponse<T>
+    {
+        public int StatusCode { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public List<T>? Data { get; set; }
+        public int DataLength { get; set; }
+        public string? DataType { get; set; }
+    }
+
+    public class BookDto
+    {
+        public int Id { get; set; }
+        public string BookName { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? PublisherUserName { get; set; }
+        public DateTime? PublishDate { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            var response = await Http.GetFromJsonAsync<ApiResponse<BookDto>>("api/book/getall");
+            allBooks = response?.Data ?? new List<BookDto>();
+            ApplyFilters();
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Errore di connessione: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Errore imprevisto: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ApplyFilters()
+    {
+        if (allBooks == null)
+        {
+            filteredBooks = null;
+            return;
+        }
+
+        var query = allBooks.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            var term = searchQuery.Trim().ToLower();
+            query = query.Where(b =>
+                b.BookName.ToLower().Contains(term) ||
+                (b.PublisherUserName?.ToLower().Contains(term) ?? false) ||
+                (b.Description?.ToLower().Contains(term) ?? false));
+        }
+
+        query = sortOrder switch
+        {
+            "oldest"    => query.OrderBy(b => b.PublishDate ?? DateTime.MinValue),
+            "name_asc"  => query.OrderBy(b => b.BookName),
+            "name_desc" => query.OrderByDescending(b => b.BookName),
+            _           => query.OrderByDescending(b => b.PublishDate ?? DateTime.MinValue)
+        };
+
+        filteredBooks = query.ToList();
+    }
+
+    private void ClearSearch()
+    {
+        searchQuery = string.Empty;
+        ApplyFilters();
+    }
+}
